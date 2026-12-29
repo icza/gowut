@@ -21,6 +21,7 @@ package gwu
 
 import (
 	"log"
+	"net"
 	"net/http"
 	"os/exec"
 	"runtime"
@@ -44,6 +45,28 @@ func open(url string) error {
 	return exec.Command(cmd, args...).Start()
 }
 
+// browserURL keeps wildcard addresses for listening but uses a local
+// destination when opening a window on the server machine.
+func (s *serverImpl) browserURL() string {
+	host, port, err := net.SplitHostPort(s.addr)
+	if err != nil {
+		return s.AppURL()
+	}
+	switch host {
+	case "":
+		host = "localhost"
+	case "0.0.0.0":
+		host = "127.0.0.1"
+	case "::":
+		host = "::1"
+	default:
+		return s.AppURL()
+	}
+	u := *s.appURL
+	u.Host = net.JoinHostPort(host, port)
+	return u.String()
+}
+
 func (s *serverImpl) Start(openWins ...string) error {
 	http.HandleFunc(s.appPath, func(w http.ResponseWriter, r *http.Request) {
 		s.serveHTTP(w, r)
@@ -60,9 +83,10 @@ func (s *serverImpl) Start(openWins ...string) error {
 	}
 
 	for _, winName := range openWins {
-		if err := open(appURL + winName); err != nil {
+		windowURL := s.browserURL() + winName
+		if err := open(windowURL); err != nil {
 			if s.logger != nil {
-				s.logger.Printf("Opening window '%s' err: %v\n", appURL+winName, err)
+				s.logger.Printf("Opening window '%s' err: %v\n", windowURL, err)
 			}
 		}
 	}
